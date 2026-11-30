@@ -194,33 +194,3 @@ def delete_product(product_id: str, user=Depends(current_user), db=Depends(get_d
     if cur.rowcount == 0:
         raise HTTPException(404, "Product not found.")
     return Response(status_code=204)
-
-
-PRODUCT_IMAGE_SIZE = 320  # px, square; small enough to send the whole product list in one response
-
-
-@router.post("/{product_id}/image")
-def upload_product_image(product_id: str, file: UploadFile = File(...), today=Depends(today_of), user=Depends(current_user), db=Depends(get_db)):
-    """Sets (or replaces) the product's photo. The server re-encodes whatever it is sent as a square JPEG,
-    so the browser's resizing is a courtesy, not something we rely on."""
-    _get_owned(db, user, product_id)
-    raw = file.file.read(settings.max_upload_bytes + 1)
-    if len(raw) > settings.max_upload_bytes:
-        raise HTTPException(413, "That image is too large. Please choose one under 10 MB.")
-    try:
-        img = ImageOps.exif_transpose(Image.open(io.BytesIO(raw))).convert("RGB")
-    except (UnidentifiedImageError, OSError, Image.DecompressionBombError):
-        raise HTTPException(400, "We could not read that image. Try a JPG, PNG or WebP photo.")
-    img = ImageOps.fit(img, (PRODUCT_IMAGE_SIZE, PRODUCT_IMAGE_SIZE))
-    buf = io.BytesIO()
-    img.save(buf, "JPEG", quality=82)
-    data_url = "data:image/jpeg;base64," + base64.b64encode(buf.getvalue()).decode()
-    db.execute("UPDATE products SET image = %s WHERE id = %s AND user_id = %s", (data_url, product_id, user["id"]))
-    return respond(db, user, product_id, today)
-
-
-@router.delete("/{product_id}/image")
-def remove_product_image(product_id: str, today=Depends(today_of), user=Depends(current_user), db=Depends(get_db)):
-    _get_owned(db, user, product_id)
-    db.execute("UPDATE products SET image = NULL WHERE id = %s AND user_id = %s", (product_id, user["id"]))
-    return respond(db, user, product_id, today)
