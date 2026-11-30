@@ -7,7 +7,7 @@ from fastapi.responses import JSONResponse
 
 from .config import settings
 from .db import close_db, init_db
-from .routers import auth, dashboard, invoices, products, sales
+from .routers import auth, batches, dashboard, invoices, products, sales
 
 
 @asynccontextmanager
@@ -44,7 +44,7 @@ def health():
     return {"status": "ok"}
 
 
-for module in (auth, products, sales, invoices, dashboard):
+for module in (auth, products, batches, sales, invoices, dashboard):
     app.include_router(module.router)
 
 

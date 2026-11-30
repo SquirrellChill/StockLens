@@ -72,3 +72,58 @@ CREATE TABLE IF NOT EXISTS invoice_items (
   unit_price numeric(14,4) NOT NULL
 );
 CREATE INDEX IF NOT EXISTS idx_invoice_items_invoice ON invoice_items(invoice_id);
+
+-- Each invoice line points at the product it created or added stock to.
+-- (ALTER, because invoice_items already exists on databases created before this column.)
+-- SET NULL: deleting a product keeps the invoice history, like sale_items.
+ALTER TABLE invoice_items ADD COLUMN IF NOT EXISTS product_id text REFERENCES products(id) ON DELETE SET NULL;
+CREATE INDEX IF NOT EXISTS idx_invoice_items_product ON invoice_items(product_id);
+
+-- Optional product photo: a small square JPEG stored as a data: URL (same approach as users.avatar).
+ALTER TABLE products ADD COLUMN IF NOT EXISTS image text;
+
+-- ======================= Expiration alerts and stock batches =======================
+-- Per-product warning window. NULL = use the system default (EXPIRATION_ALERT_DEFAULT_DAYS).
+ALTER TABLE products ADD COLUMN IF NOT EXISTS expiration_alert_days integer
+  CHECK (expiration_alert_days IS NULL OR expiration_alert_days BETWEEN 0 AND 3650);
+
+-- Every delivery of a product is its own batch with its own expiry date.
+-- products.quantity is always the sum of its batches' quantity_remaining (the API keeps it in step).
+-- products.expiration_date is no longer used; expiry lives on the batch.
+CREATE TABLE IF NOT EXISTS stock_batches (
+  id                 text PRIMARY KEY,
+  user_id            text NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  product_id         text NOT NULL REFERENCES products(id) ON DELETE CASCADE,
+  batch_code         text,
+  quantity_received  integer NOT NULL CHECK (quantity_received >= 0),
+  quantity_remaining integer NOT NULL CHECK (quantity_remaining >= 0),
+  unit_cost          numeric(14,4),
+  expiration_date    date,                              -- NULL = no expiration date recorded
+  received_at        timestamptz NOT NULL DEFAULT now(),
+  source             text NOT NULL DEFAULT 'manual',    -- manual | invoice | migration
+  invoice_id         text REFERENCES invoices(id) ON DELETE SET NULL,
+  notes              text,
+  seq                bigserial
+);
+CREATE INDEX IF NOT EXISTS idx_batches_user ON stock_batches(user_id, expiration_date);
+CREATE INDEX IF NOT EXISTS idx_batches_product_fefo ON stock_batches(product_id, expiration_date NULLS LAST, received_at, seq)
+  WHERE quantity_remaining > 0;
+
+-- Which batches a sold line was taken from (FEFO). No FK to the batch: history survives a write-off.
+CREATE TABLE IF NOT EXISTS sale_item_batches (
+  id              bigserial PRIMARY KEY,
+  sale_item_id    bigint NOT NULL REFERENCES sale_items(id) ON DELETE CASCADE,
+  batch_id        text,
+  batch_code      text,
+  expiration_date date,
+  quantity        integer NOT NULL CHECK (quantity > 0)
+);
+CREATE INDEX IF NOT EXISTS idx_sale_item_batches_item ON sale_item_batches(sale_item_id);
+
+-- One-time upgrade of existing data: stock that predates batches becomes one batch per product,
+-- keeping the product's old expiration date. Safe to run again (only products with no batch are touched).
+SELECT pg_advisory_xact_lock(727401);
+INSERT INTO stock_batches (id, user_id, product_id, batch_code, quantity_received, quantity_remaining, expiration_date, source)
+SELECT gen_random_uuid()::text, p.user_id, p.id, 'EXISTING', p.quantity, p.quantity, p.expiration_date, 'migration'
+FROM products p
+WHERE p.quantity > 0 AND NOT EXISTS (SELECT 1 FROM stock_batches b WHERE b.product_id = p.id);

@@ -9,7 +9,9 @@ from pydantic import BaseModel
 from ..config import settings
 from ..db import get_db
 from ..invoice_reader import read_invoice
+from ..invoice_stock import apply_invoice_lines
 from ..security import current_user
+from .products import parse_expiry
 
 router = APIRouter(prefix="/api/invoices", tags=["invoices"])
 
@@ -18,6 +20,8 @@ class InvoiceItemIn(BaseModel):
     name: str
     quantity: float
     unit_price: float
+    expiration_date: Optional[str] = ""   # of this delivery; becomes the expiry of the stock batch it creates
+    batch_code: Optional[str] = None
 
 
 class InvoiceIn(BaseModel):
@@ -35,7 +39,10 @@ def serialize(inv, items) -> dict:
         "supplier": inv["supplier"],
         "invoice_number": inv["invoice_number"],
         "total": float(inv["total"]),
-        "items": [{"name": i["name"], "quantity": i["quantity"], "unit_price": float(i["unit_price"])} for i in items],
+        "items": [
+            {"name": i["name"], "quantity": i["quantity"], "unit_price": float(i["unit_price"]), "product_id": i["product_id"]}
+            for i in items
+        ],
     }
 
 
@@ -61,7 +68,10 @@ def confirm_invoice(body: InvoiceIn, response: Response, user=Depends(current_us
             continue
         if not (i.quantity > 0) or not float(i.quantity).is_integer() or not (i.unit_price >= 0):
             raise HTTPException(400, f"“{name[:60]}” needs a whole quantity above 0 and a valid price.")
-        lines.append({"name": name[:200], "quantity": int(i.quantity), "unit_price": round(float(i.unit_price), 4)})
+        lines.append({
+            "name": name[:200], "quantity": int(i.quantity), "unit_price": round(float(i.unit_price), 4),
+            "expiration_date": parse_expiry(i.expiration_date), "batch_code": i.batch_code,
+        })
     if not lines:
         raise HTTPException(400, "Add at least one item before confirming.")
     ref = (body.client_ref or "").strip()[:100] or None
@@ -80,28 +90,7 @@ def confirm_invoice(body: InvoiceIn, response: Response, user=Depends(current_us
             response.status_code = 200
             return serialize(inv, items)
 
-        by_name: dict[str, str] = {}
-        for p in db.execute("SELECT id, name, alternative_names FROM products WHERE user_id = %s", (user["id"],)):
-            for n in [p["name"], *(p["alternative_names"] or [])]:
-                by_name.setdefault(n.lower(), p["id"])
-        for line in lines:
-            pid = by_name.get(line["name"].lower())
-            if pid:
-                db.execute(
-                    "UPDATE products SET quantity = quantity + %s, unit_price = CASE WHEN %s > 0 THEN %s ELSE unit_price END WHERE id = %s",
-                    (line["quantity"], line["unit_price"], line["unit_price"], pid),
-                )
-            else:
-                pid = str(uuid.uuid4())
-                db.execute(
-                    "INSERT INTO products (id, user_id, name, quantity, unit_price) VALUES (%s,%s,%s,%s,%s)",
-                    (pid, user["id"], line["name"], line["quantity"], line["unit_price"]),
-                )
-                by_name[line["name"].lower()] = pid  # a repeated line on the same invoice adds to it
-            db.execute(
-                "INSERT INTO invoice_items (invoice_id, name, quantity, unit_price) VALUES (%s,%s,%s,%s)",
-                (inv["id"], line["name"], line["quantity"], line["unit_price"]),
-            )
+        apply_invoice_lines(db, user["id"], inv["id"], lines)
     items = db.execute("SELECT * FROM invoice_items WHERE invoice_id = %s ORDER BY id", (inv["id"],)).fetchall()
     return serialize(inv, items)
 

@@ -49,7 +49,7 @@ class Settings:
     # localhost / 127.0.0.1 / private-LAN addresses on any port (Vite dev + preview servers)
     cors_origin_regex = os.getenv(
         "CORS_ORIGIN_REGEX",
-        r"^https?://(localhost|127\.0\.0\.1|192\.168\.\d+\.\d+|10\.\d+\.\d+\.\d+)(:\d+)?$",
+        r"^https?://(localhost|127\.0\.0\.1|192\.168\.\d+\.\d+|10\.\d+\.\d+\.\d+|172\.(1[6-9]|2[0-9]|3[0-1])\.\d+\.\d+)(:\d+)?$",
     )
     dev_expose_reset_code = _flag("DEV_EXPOSE_RESET_CODE", False)
     reset_ttl_minutes = 10
@@ -68,6 +68,13 @@ class Settings:
     ocr_engine = os.getenv("OCR_ENGINE", "auto").lower()
     tesseract_langs = [l for l in os.getenv("TESSERACT_LANGS", "khm+eng").split("+") if l]
     low_stock_threshold = 5
+
+    # --- expiration alerts ---
+    # Used only for products whose owner has not set their own `expiration_alert_days`.
+    expiration_alert_default_days = max(0, min(3650, int(os.getenv("EXPIRATION_ALERT_DEFAULT_DAYS", "30"))))
+    # Expired batches are skipped when recording a sale (so expired goods aren't sold by accident).
+    # Set to true to let FEFO sell them too (they are still sold first, being the earliest to expire).
+    allow_sale_of_expired_stock = _flag("ALLOW_SALE_OF_EXPIRED_STOCK", False)
 
 
 settings = Settings()
