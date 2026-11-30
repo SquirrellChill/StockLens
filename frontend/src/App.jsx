@@ -11,6 +11,7 @@ import ForgotPassword from './pages/ForgotPassword'
 import ResetPassword from './pages/ResetPassword'
 import Dashboard from './pages/Dashboard'
 import Products from './pages/Products'
+import Expiration from './pages/Expiration'
 import AddProduct from './pages/AddProduct'
 import Invoices from './pages/Invoices'
 import InvoiceUpload from './pages/InvoiceUpload'
@@ -62,6 +63,7 @@ export const router = createBrowserRouter([
           { index: true, element: <Navigate to="dashboard" replace /> },
           { path: 'dashboard', Component: Dashboard },
           { path: 'products', Component: Products },
+          { path: 'expiration', Component: Expiration },
           { path: 'products/new', Component: AddProduct },
           { path: 'products/:id/edit', Component: AddProduct },
           { path: 'invoices', Component: Invoices },

@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { useLocation, useNavigate } from 'react-router'
-import { Boxes, History, Home, LayoutDashboard, MoreHorizontal, ReceiptText, Settings, ShoppingCart } from 'lucide-react'
+import { Boxes, CalendarClock, History, Home, LayoutDashboard, MoreHorizontal, ReceiptText, Settings, ShoppingCart } from 'lucide-react'
 import Logo from './Logo'
 import { useAuth } from '../auth/AuthContext'
 import Avatar from './Avatar'
@@ -9,6 +9,7 @@ import NotificationBell from './NotificationBell'
 export const NAV = [
   { to: '/app/dashboard', label: 'Dashboard', short: 'Home', icon: LayoutDashboard, mobileIcon: Home },
   { to: '/app/products', label: 'Products', short: 'Products', icon: Boxes },
+  { to: '/app/expiration', label: 'Expiration', short: 'Expiry', icon: CalendarClock },
   { to: '/app/invoices', label: 'Invoices', short: 'Invoices', icon: ReceiptText },
   { to: '/app/sales', label: 'Sales', short: 'Sales', icon: ShoppingCart },
   { to: '/app/history', label: 'History', short: 'History', icon: History },
@@ -23,7 +24,7 @@ export default function Sidebar() {
   const [more, setMore] = useState(false)
   const go = (to) => { navigate(to); setMore(false) }
 
-  const bottom = NAV.slice(0, 4)
+  const bottom = NAV.filter((n) => ['/app/dashboard', '/app/products', '/app/invoices', '/app/sales'].includes(n.to))
 
   return (
     <>
@@ -50,10 +51,11 @@ export default function Sidebar() {
           const Icon = mobileIcon || icon
           return <button key={to} className={isActive(pathname, to) ? 'active' : ''} onClick={() => go(to)}><Icon size={21} /><span>{short}</span></button>
         })}
-        <button className={more || isActive(pathname, '/app/history') || isActive(pathname, '/app/settings') ? 'active' : ''} onClick={() => setMore(!more)}><MoreHorizontal size={22} /><span>More</span></button>
+        <button className={more || isActive(pathname, '/app/expiration') || isActive(pathname, '/app/history') || isActive(pathname, '/app/settings') ? 'active' : ''} onClick={() => setMore(!more)}><MoreHorizontal size={22} /><span>More</span></button>
       </nav>
       {more && (
         <div className="more-menu">
+          <button onClick={() => go('/app/expiration')}><CalendarClock />Expiration</button>
           <button onClick={() => go('/app/history')}><History />History</button>
           <button onClick={() => go('/app/settings')}><Settings />Settings</button>
         </div>

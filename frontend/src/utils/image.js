@@ -31,3 +31,6 @@ export async function processAvatar(file, size = 256) {
   if (!blob) throw new ApiError('We could not process that image. Try a different file.')
   return { blob, dataUrl }
 }
+
+/** A product photo: square, 320 px. Returns { blob, dataUrl }. (The server re-checks and re-encodes it.) */
+export const processProductImage = (file) => processAvatar(file, 320)

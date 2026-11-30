@@ -70,12 +70,17 @@ function ensureSeed() {
 
 function demoProducts() {
   const inDays = (n) => new Date(Date.now() + n * 864e5).toISOString().slice(0, 10)
+  const batch = (code, qty, exp) => ({ id: uid(), batch_code: code, quantity_received: qty, quantity_remaining: qty, expiration_date: exp, received_at: new Date().toISOString(), source: 'manual', notes: '' })
+  const product = (name, price, alertDays, alts, batches) => ({
+    id: uid(), name, unit_price: price, alternative_names: alts, expiration_alert_days: alertDays,
+    batches, quantity: batches.reduce((s, x) => s + x.quantity_remaining, 0),
+  })
   return [
-    { id: uid(), name: 'Coca-Cola 500ml', quantity: 48, unit_price: 1.5, expiration_date: inDays(120), alternative_names: ['Coke', 'Coca Cola'] },
-    { id: uid(), name: 'Instant Noodles', quantity: 3, unit_price: 0.8, expiration_date: inDays(200), alternative_names: ['Ramen'] },
-    { id: uid(), name: 'Whole Milk 1L', quantity: 12, unit_price: 1.9, expiration_date: inDays(6), alternative_names: ['Milk'] },
-    { id: uid(), name: 'Potato Chips', quantity: 25, unit_price: 1.2, expiration_date: inDays(90), alternative_names: ['Chips', 'Crisps'] },
-    { id: uid(), name: 'Bottled Water 1L', quantity: 4, unit_price: 0.6, expiration_date: '', alternative_names: ['Water'] },
+    product('Coca-Cola 500ml', 1.5, 30, ['Coke', 'Coca Cola'], [batch('CC-A', 18, inDays(25)), batch('CC-B', 30, inDays(120))]),
+    product('Instant Noodles', 0.8, 60, ['Ramen'], [batch('NO-1', 3, inDays(200))]),
+    product('Whole Milk 1L', 1.9, 3, ['Milk'], [batch('MK-1', 4, inDays(-1)), batch('MK-2', 3, inDays(2)), batch('MK-3', 5, inDays(9))]),
+    product('Potato Chips', 1.2, 14, ['Chips', 'Crisps'], [batch('PC-1', 25, inDays(90))]),
+    product('Bottled Water 1L', 0.6, null, ['Water'], [batch('BW-1', 4, '')]),
   ]
 }
 

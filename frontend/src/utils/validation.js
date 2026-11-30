@@ -1,3 +1,4 @@
+import { validateAlertDays } from './expiry'
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
 
 export const MIN_PASSWORD_LENGTH = 8
@@ -30,12 +31,13 @@ export function validateAuthForm(mode, form) {
   return ''
 }
 
-export function validateProduct(form) {
-  if (!String(form.name || '').trim() || form.quantity === '' || form.unit_price === '') {
+/** `stock: false` when editing an existing product: stock lives on batches, so the form has no quantity. */
+export function validateProduct(form, { stock = true } = {}) {
+  if (!String(form.name || '').trim() || (stock && form.quantity === '') || form.unit_price === '') {
     return 'Please complete all required fields.'
   }
-  if (Number(form.quantity) < 0 || Number(form.unit_price) < 0 || Number.isNaN(Number(form.quantity)) || Number.isNaN(Number(form.unit_price))) {
+  if ((stock && (Number(form.quantity) < 0 || Number.isNaN(Number(form.quantity)))) || Number(form.unit_price) < 0 || Number.isNaN(Number(form.unit_price))) {
     return 'Please enter a valid non-negative number.'
   }
-  return ''
+  return validateAlertDays(form.expiration_alert_days)
 }

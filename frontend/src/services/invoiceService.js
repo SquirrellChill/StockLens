@@ -1,5 +1,6 @@
 import { api, ApiError, USE_MOCK } from './api'
 import { uid, userRead, userWrite } from './mockDb'
+import { mockAddBatch } from './productService'
 
 /*
  * Invoice flow: upload (one or many photos) -> review -> confirm.
@@ -32,7 +33,7 @@ const patch = (id, changes) => {
   drafts = drafts.map((d) => (d.id === id ? { ...d, ...(typeof changes === 'function' ? changes(d) : changes) } : d))
   listeners.forEach((l) => l())
 }
-const makeItem = (i = {}) => ({ key: uid(), name: i.name || '', quantity: i.quantity ?? 1, unit_price: i.unit_price ?? '' })
+const makeItem = (i = {}) => ({ key: uid(), name: i.name || '', quantity: i.quantity ?? 1, unit_price: i.unit_price ?? '', expiration_date: i.expiration_date || '' })
 const makePhoto = (file) => ({ id: uid(), name: file.name || 'photo', preview: URL.createObjectURL(file), file })
 
 export function validateFile(file) {
@@ -158,7 +159,7 @@ const blankDraft = (photo) => ({
 
 async function saveInvoice({ supplier, invoice_number, items, client_ref }) {
   const lines = items
-    .map((i) => ({ name: String(i.name || '').trim(), quantity: Number(i.quantity), unit_price: Number(i.unit_price) }))
+    .map((i) => ({ name: String(i.name || '').trim(), quantity: Number(i.quantity), unit_price: Number(i.unit_price), expiration_date: i.expiration_date || '' }))
     .filter((i) => i.name)
   if (!lines.length) throw new ApiError('Add at least one item before confirming.')
   if (lines.some((i) => !Number.isInteger(i.quantity) || i.quantity < 1 || !(i.unit_price >= 0))) {
@@ -168,16 +169,20 @@ async function saveInvoice({ supplier, invoice_number, items, client_ref }) {
 
   const products = userRead('products')
   for (const line of lines) {
-    const existing = products.find((p) => [p.name, ...(p.alternative_names || [])].some((n) => n.toLowerCase() === line.name.toLowerCase()))
-    if (existing) { existing.quantity += line.quantity; existing.unit_price = line.unit_price || existing.unit_price }
-    else products.unshift({ id: uid(), name: line.name, quantity: line.quantity, unit_price: line.unit_price, expiration_date: '', alternative_names: [] })
+    // A product the shop already has gets a new batch (its own quantity and expiry); otherwise a new product with its first batch.
+    let existing = products.find((p) => [p.name, ...(p.alternative_names || [])].some((n) => n.toLowerCase() === line.name.toLowerCase()))
+    if (existing) { if (line.unit_price > 0) existing.unit_price = line.unit_price } else {
+      existing = { id: uid(), name: line.name, quantity: 0, unit_price: line.unit_price, alternative_names: [], expiration_alert_days: null, batches: [] }
+      products.unshift(existing)
+    }
+    mockAddBatch(existing, { quantity: line.quantity, expiration_date: line.expiration_date, source: 'invoice', unit_cost: line.unit_price })
   }
   const invoice = {
     id: uid(),
     date: new Date().toISOString(),
     supplier: supplier?.trim() || 'Unknown supplier',
     invoice_number: invoice_number?.trim() || '—',
-    items: lines,
+    items: lines.map(({ expiration_date, ...rest }) => rest),
     total: lines.reduce((s, i) => s + i.quantity * i.unit_price, 0),
   }
   userWrite('products', products)

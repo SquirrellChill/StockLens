@@ -7,7 +7,7 @@ import { formatCurrency } from '../utils/formatCurrency'
 import { USE_MOCK } from '../services/api'
 import { uid } from '../services/mockDb'
 
-const blank = () => ({ key: uid(), name: '', quantity: 1, unit_price: '' })
+const blank = () => ({ key: uid(), name: '', quantity: 1, unit_price: '', expiration_date: '' })
 const ENGINE = { claude: 'Read with AI', tesseract: 'Basic reading', none: 'Manual' }
 
 export default function InvoiceDraftCard({ draft, index, total }) {
@@ -91,7 +91,7 @@ export default function InvoiceDraftCard({ draft, index, total }) {
           </div>
           <div style={{ overflowX: 'auto' }}>
             <table className="review-table">
-              <thead><tr><th>Item</th><th style={{ width: 100 }}>Qty</th><th style={{ width: 130 }}>Unit price</th><th style={{ width: 44 }} /></tr></thead>
+              <thead><tr><th>Item</th><th style={{ width: 100 }}>Qty</th><th style={{ width: 130 }}>Unit price</th><th style={{ width: 150 }}>Expires <em className="opt">optional</em></th><th style={{ width: 44 }} /></tr></thead>
               <tbody>
                 {items.map((it) => {
                   const problem = rowProblem(it)
@@ -103,6 +103,7 @@ export default function InvoiceDraftCard({ draft, index, total }) {
                       </td>
                       <td><input aria-label="Quantity" type="number" min="1" step="1" value={it.quantity} onChange={(e) => setItem(it.key, 'quantity', e.target.value)} /></td>
                       <td><input aria-label="Unit price" type="number" min="0" step="any" value={it.unit_price} onChange={(e) => setItem(it.key, 'unit_price', e.target.value)} placeholder="0.00" /></td>
+                      <td><input aria-label="Expiration date of this delivery" type="date" value={it.expiration_date || ''} onChange={(e) => setItem(it.key, 'expiration_date', e.target.value)} /></td>
                       <td><button type="button" aria-label="Remove item" className="icon-button" onClick={() => set({ items: items.filter((x) => x.key !== it.key) })}><Trash2 size={16} /></button></td>
                     </tr>
                   )
