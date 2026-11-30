@@ -1,7 +1,8 @@
-import { useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { AlertTriangle, CheckCircle2, ChevronDown, FilePlus2, ImageUp, LoaderCircle, Plus, RefreshCw, Trash2 } from 'lucide-react'
 import Modal from './Modal'
 import { draftProblems, draftTotal, invoiceService, rowProblem } from '../services/invoiceService'
+import { productService } from '../services/productService'
 import { formatCurrency } from '../utils/formatCurrency'
 import { USE_MOCK } from '../services/api'
 import { uid } from '../services/mockDb'
@@ -15,6 +16,17 @@ export default function InvoiceDraftCard({ draft, index, total }) {
   const [fileError, setFileError] = useState('')
   const replaceRef = useRef(null)
   const pageRef = useRef(null)
+  const [products, setProducts] = useState([])
+        useEffect(() => {
+          productService.list().then(setProducts).catch(() => setProducts([]))
+        }, [])
+  const known = new Set(
+  products.flatMap((p) => [p.name, ...(p.alternative_names || [])]).map((n) => String(n).trim().toLowerCase())
+  )
+  const isNewItem = (it) => {
+    const n = String(it.name || '').trim().toLowerCase()
+    return n !== '' && !known.has(n)
+  }
   const { id, status, photos, items } = draft
   const reading = status === 'reading'
   const saved = status === 'saved'
@@ -85,7 +97,10 @@ export default function InvoiceDraftCard({ draft, index, total }) {
                   const problem = rowProblem(it)
                   return (
                     <tr key={it.key} className={problem ? 'row-bad' : ''} title={problem || undefined}>
-                      <td><input aria-label="Item name" value={it.name} onChange={(e) => setItem(it.key, 'name', e.target.value)} placeholder="Item name" /></td>
+                      <td>
+                        <input aria-label="Item name" value={it.name} onChange={(e) => setItem(it.key, 'name', e.target.value)} placeholder="Item name" />
+                        {isNewItem(it) && <span className="chip ok">New product</span>}
+                      </td>
                       <td><input aria-label="Quantity" type="number" min="1" step="1" value={it.quantity} onChange={(e) => setItem(it.key, 'quantity', e.target.value)} /></td>
                       <td><input aria-label="Unit price" type="number" min="0" step="any" value={it.unit_price} onChange={(e) => setItem(it.key, 'unit_price', e.target.value)} placeholder="0.00" /></td>
                       <td><button type="button" aria-label="Remove item" className="icon-button" onClick={() => set({ items: items.filter((x) => x.key !== it.key) })}><Trash2 size={16} /></button></td>
