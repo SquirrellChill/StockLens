@@ -59,10 +59,15 @@ CREATE TABLE IF NOT EXISTS invoices (
   invoice_number text NOT NULL,
   total          numeric(14,2) NOT NULL,
   client_ref     text,                   -- idempotency key: a retried "confirm" never adds stock twice
+  status         text NOT NULL DEFAULT 'confirmed',
   seq            bigserial
 );
 CREATE INDEX IF NOT EXISTS idx_invoices_user ON invoices(user_id, date DESC);
 CREATE UNIQUE INDEX IF NOT EXISTS uq_invoices_client_ref ON invoices(user_id, client_ref) WHERE client_ref IS NOT NULL;
+
+-- Safely add status to existing invoices tables
+ALTER TABLE invoices
+ADD COLUMN IF NOT EXISTS status text NOT NULL DEFAULT 'confirmed';
 
 CREATE TABLE IF NOT EXISTS invoice_items (
   id         bigserial PRIMARY KEY,
@@ -72,3 +77,20 @@ CREATE TABLE IF NOT EXISTS invoice_items (
   unit_price numeric(14,4) NOT NULL
 );
 CREATE INDEX IF NOT EXISTS idx_invoice_items_invoice ON invoice_items(invoice_id);
+
+CREATE TABLE IF NOT EXISTS inventory_transactions (
+  id                bigserial PRIMARY KEY,
+  user_id           text NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  product_id         text,
+  invoice_id         text NOT NULL REFERENCES invoices(id) ON DELETE CASCADE,
+  invoice_item_id    bigint NOT NULL REFERENCES invoice_items(id) ON DELETE CASCADE,
+  product_name       text NOT NULL,
+  transaction_type   text NOT NULL,
+  quantity           integer NOT NULL CHECK (quantity > 0),
+  unit_price         numeric(14,4) NOT NULL CHECK (unit_price >= 0),
+  created_at         timestamptz NOT NULL DEFAULT now(),
+  UNIQUE (invoice_item_id)
+);
+
+CREATE INDEX IF NOT EXISTS idx_inventory_transactions_user
+ON inventory_transactions(user_id, created_at DESC);

@@ -69,10 +69,10 @@ def confirm_invoice(body: InvoiceIn, response: Response, user=Depends(current_us
 
     with db.transaction():
         inv = db.execute(
-            "INSERT INTO invoices (id, user_id, supplier, invoice_number, total, client_ref) VALUES (%s,%s,%s,%s,%s,%s) "
+            "INSERT INTO invoices (id, user_id, supplier, invoice_number, total, client_ref,status)" "VALUES (%s,%s,%s,%s,%s,%s,%s) "
             "ON CONFLICT (user_id, client_ref) WHERE client_ref IS NOT NULL DO NOTHING RETURNING *",
             (str(uuid.uuid4()), user["id"], (body.supplier or "").strip()[:200] or "Unknown supplier",
-             (body.invoice_number or "").strip()[:60] or "—", total, ref),
+             (body.invoice_number or "").strip()[:60] or "—", total, ref,"confirmed"),
         ).fetchone()
         if inv is None:  # this exact confirm was already saved (e.g. a retry after a dropped connection)
             inv = db.execute("SELECT * FROM invoices WHERE user_id = %s AND client_ref = %s", (user["id"], ref)).fetchone()
@@ -98,9 +98,15 @@ def confirm_invoice(body: InvoiceIn, response: Response, user=Depends(current_us
                     (pid, user["id"], line["name"], line["quantity"], line["unit_price"]),
                 )
                 by_name[line["name"].lower()] = pid  # a repeated line on the same invoice adds to it
-            db.execute(
-                "INSERT INTO invoice_items (invoice_id, name, quantity, unit_price) VALUES (%s,%s,%s,%s)",
+            item= db.execute(
+                "INSERT INTO invoice_items (invoice_id, name, quantity, unit_price)" "VALUES (%s,%s,%s,%s) RETURNING id",
                 (inv["id"], line["name"], line["quantity"], line["unit_price"]),
+
+            ).fetchone()
+            db.execute(
+                "INSERT INTO inventory_transactions"
+                "(user_id, product_id, invoice_id, invoice_item_id, product_name, transaction_type, quantity, unit_price)" "VALUES (%s,%s,%s,%s,%s,%s,%s,%s)",
+                 (user["id"],pid, inv["id"],item["id"],line["name"],"stock_in",line["quantity"],line["unit_price"],),
             )
     items = db.execute("SELECT * FROM invoice_items WHERE invoice_id = %s ORDER BY id", (inv["id"],)).fetchall()
     return serialize(inv, items)
