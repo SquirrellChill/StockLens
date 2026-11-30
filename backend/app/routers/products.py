@@ -113,3 +113,52 @@ def delete_product(product_id: str, user=Depends(current_user), db=Depends(get_d
     if cur.rowcount == 0:
         raise HTTPException(404, "Product not found.")
     return Response(status_code=204)
+
+
+class StockItemIn(BaseModel):
+    name: str
+    quantity: float
+
+
+class StockUpdateIn(BaseModel):
+    items: List[StockItemIn]
+
+
+@router.post("/update-stock")
+def update_stock(body: StockUpdateIn, user=Depends(current_user), db=Depends(get_db)):
+    """Adds invoice quantities to the stock of matched products. All or nothing: one missing product changes nothing."""
+    lines = []
+    for i in body.items:
+        name = i.name.strip()
+        if not name:
+            continue
+        if not (i.quantity > 0) or not float(i.quantity).is_integer() or i.quantity > 10_000_000:
+            raise HTTPException(400, f'"{name[:60]}" needs a whole quantity above 0.')
+        lines.append((name, int(i.quantity)))
+    if not lines:
+        raise HTTPException(400, "Add at least one item.")
+
+    with db.transaction():
+        by_name: dict[str, str] = {}
+        for p in db.execute("SELECT id, name, alternative_names FROM products WHERE user_id = %s", (user["id"],)):
+            for n in [p["name"], *(p["alternative_names"] or [])]:
+                by_name.setdefault(n.lower(), p["id"])
+
+        add: dict[str, int] = {}
+        missing = []
+        for name, qty in lines:
+            pid = by_name.get(name.lower())
+            if pid is None:
+                missing.append(name[:60])
+            else:
+                add[pid] = add.get(pid, 0) + qty
+        if missing:
+            raise HTTPException(404, "Product not found: " + ", ".join(missing))
+
+        for pid, qty in add.items():
+            db.execute(
+                "UPDATE products SET quantity = quantity + %s WHERE id = %s AND user_id = %s",
+                (qty, pid, user["id"]),
+            )
+        rows = db.execute("SELECT * FROM products WHERE id = ANY(%s) AND user_id = %s", (list(add), user["id"])).fetchall()
+    return [serialize(r) for r in rows]
